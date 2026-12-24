@@ -158,6 +158,8 @@ spec:
       name: "oidctest-bar-secret"
     redirectURL: "http://www.example.com/bar/oauth2/callback"
     logoutPath: "/bar/logout"
+    cookieConfig:
+      path: "/bar"   # scope the session cookies to the protected route
     postLogoutRedirect:
       disabled: true   # omit post_logout_redirect_uri from the logout redirect
     forwardAccessToken: true

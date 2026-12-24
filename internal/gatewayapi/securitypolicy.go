@@ -2351,6 +2351,9 @@ func (t *Translator) buildOIDC(
 	if oidc.LogoutPath != nil {
 		logoutPath = *oidc.LogoutPath
 	}
+	if err := validateOIDCCookiePath(oidc, logoutPath); err != nil {
+		return nil, err
+	}
 	if oidc.PostLogoutRedirect != nil && oidc.PostLogoutRedirect.URI != nil {
 		if err := validatePostLogoutRedirectURI(*oidc.PostLogoutRedirect.URI); err != nil {
 			return nil, err
@@ -2603,6 +2606,62 @@ func extractRedirectPath(redirectURL string) (string, error) {
 		return "", fmt.Errorf("invalid redirect URL %s", redirectURL)
 	}
 	return path, nil
+}
+
+// oidcCookiePathMaxLength, oidcCookiePathPattern and oidcCookiePathDotSegmentPattern mirror the
+// CRD validation of the OIDC cookieConfig.path field.
+const oidcCookiePathMaxLength = 1024
+
+var (
+	oidcCookiePathPattern           = regexp.MustCompile("^/(?:[-A-Za-z0-9/._~!$&'()*+=:@]|%[0-9a-fA-F]{2})*$")
+	oidcCookiePathDotSegmentPattern = regexp.MustCompile("(^|/)([.]|%2e){1,2}(/|$)")
+)
+
+// validateOIDCCookiePath validates cookieConfig.path against the effective OIDC configuration.
+// The CRD validation covers these rules for a single policy on Kubernetes, but not for the file
+// provider, nor for the combination of a route policy and the parent policy it is merged with.
+func validateOIDCCookiePath(oidc *egv1a1.OIDC, logoutPath string) error {
+	if oidc.CookieConfig == nil || oidc.CookieConfig.Path == nil {
+		return nil
+	}
+
+	path := *oidc.CookieConfig.Path
+	lowerPath := strings.ToLower(path)
+	switch {
+	case len(path) > oidcCookiePathMaxLength:
+		return fmt.Errorf("invalid OIDC cookieConfig.path: must be no more than %d characters", oidcCookiePathMaxLength)
+	case !oidcCookiePathPattern.MatchString(path):
+		return fmt.Errorf("invalid OIDC cookieConfig.path %q: must be a valid absolute URL path without commas or semicolons", path)
+	case oidcCookiePathDotSegmentPattern.MatchString(lowerPath):
+		return fmt.Errorf("invalid OIDC cookieConfig.path %q: must not contain . or .. segments", path)
+	case strings.Contains(lowerPath, "%2f") || strings.Contains(lowerPath, "%5c"):
+		return fmt.Errorf("invalid OIDC cookieConfig.path %q: must not contain encoded slashes or backslashes", path)
+	case strings.Contains(path, "//"):
+		return fmt.Errorf("invalid OIDC cookieConfig.path %q: must not contain adjacent slashes", path)
+	case strings.Contains(logoutPath, "//"):
+		return fmt.Errorf("invalid OIDC logoutPath %q: must not contain adjacent slashes when cookieConfig.path is set", logoutPath)
+	}
+
+	if path == "/" {
+		return nil
+	}
+
+	// Follow the path-match algorithm browsers use to decide which cookies to send, see
+	// RFC 6265 section 5.1.4.
+	if logoutPath != path && !strings.HasPrefix(logoutPath, strings.TrimSuffix(path, "/")+"/") {
+		return fmt.Errorf("invalid OIDC logoutPath %q: must be within cookieConfig.path %q", logoutPath, path)
+	}
+
+	// Browsers only accept a cookie with the __Host- prefix if its path is "/".
+	if names := oidc.CookieNames; names != nil {
+		for _, name := range []*string{names.AccessToken, names.IDToken, names.RefreshToken, names.OAuthHMAC, names.OAuthExpires} {
+			if name != nil && strings.HasPrefix(strings.ToLower(*name), "__host-") {
+				return fmt.Errorf("invalid OIDC cookieConfig.path %q: must be / when the session cookie name %q starts with the __Host- prefix", path, *name)
+			}
+		}
+	}
+
+	return nil
 }
 
 // validatePostLogoutRedirectURI sanity-checks the post logout redirect URI. Envoy evaluates the

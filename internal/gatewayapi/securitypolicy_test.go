@@ -260,6 +260,102 @@ func Test_extractRedirectPath(t *testing.T) {
 	}
 }
 
+func Test_validateOIDCCookiePath(t *testing.T) {
+	tests := []struct {
+		name        string
+		path        *string
+		logoutPath  string
+		cookieNames *egv1a1.OIDCCookieNames
+		wantErr     string
+	}{
+		{name: "path unset", logoutPath: "/app//logout"},
+		{name: "root path", path: new("/"), logoutPath: "/logout"},
+		{name: "logoutPath within the path", path: new("/myapp"), logoutPath: "/myapp/logout"},
+		{name: "logoutPath equal to the path", path: new("/myapp"), logoutPath: "/myapp"},
+		{name: "path with a trailing slash", path: new("/myapp/"), logoutPath: "/myapp/logout"},
+		{name: "dots inside a segment", path: new("/.well-known/..x"), logoutPath: "/.well-known/..x/logout"},
+		{name: "path of 1024 characters", path: new("/" + strings.Repeat("a", 1023)), logoutPath: "/" + strings.Repeat("a", 1023)},
+		{name: "path longer than 1024 characters", path: new("/" + strings.Repeat("a", 1024)), wantErr: "no more than 1024 characters"},
+		{name: "empty path", path: new(""), wantErr: "must be a valid absolute URL path"},
+		{name: "relative path", path: new("myapp"), wantErr: "must be a valid absolute URL path"},
+		{name: "path with a semicolon", path: new("/myapp;Domain=example.com"), wantErr: "must be a valid absolute URL path"},
+		{name: "path with a query", path: new("/myapp?a=b"), wantErr: "must be a valid absolute URL path"},
+		{name: "path with a trailing newline", path: new("/myapp\n"), wantErr: "must be a valid absolute URL path"},
+		{name: "path with an invalid percent-encoding", path: new("/my%2zapp"), wantErr: "must be a valid absolute URL path"},
+		{name: "path with a dot-dot segment", path: new("/myapp/../admin"), wantErr: "must not contain . or .. segments"},
+		{name: "path with an encoded dot segment", path: new("/myapp/%2E"), wantErr: "must not contain . or .. segments"},
+		{name: "path with an encoded slash", path: new("/myapp%2Fadmin"), wantErr: "must not contain encoded slashes or backslashes"},
+		{name: "path with an encoded backslash", path: new("/myapp%5cadmin"), wantErr: "must not contain encoded slashes or backslashes"},
+		{name: "path with adjacent slashes", path: new("/myapp//"), logoutPath: "/myapp//logout", wantErr: "must not contain adjacent slashes"},
+		{name: "logoutPath with adjacent slashes", path: new("/myapp"), logoutPath: "/myapp//logout", wantErr: `invalid OIDC logoutPath "/myapp//logout"`},
+		{name: "logoutPath with adjacent slashes and the root path", path: new("/"), logoutPath: "/myapp//logout", wantErr: `invalid OIDC logoutPath "/myapp//logout"`},
+		{name: "logoutPath outside of the path", path: new("/myapp"), logoutPath: "/logout", wantErr: "must be within cookieConfig.path"},
+		{name: "logoutPath sharing a prefix but not a segment", path: new("/myapp"), logoutPath: "/myappx/logout", wantErr: "must be within cookieConfig.path"},
+		{name: "logoutPath without the trailing slash of the path", path: new("/myapp/"), logoutPath: "/myapp", wantErr: "must be within cookieConfig.path"},
+		{
+			name:        "__Host- session cookie with the root path",
+			path:        new("/"),
+			logoutPath:  "/logout",
+			cookieNames: &egv1a1.OIDCCookieNames{AccessToken: new("__Host-access")},
+		},
+		{
+			name:        "__Host- nonce cookie with a path prefix",
+			path:        new("/myapp"),
+			logoutPath:  "/myapp/logout",
+			cookieNames: &egv1a1.OIDCCookieNames{OAuthNonce: new("__Host-nonce")},
+		},
+		{
+			name:        "__Host- access token cookie with a path prefix",
+			path:        new("/myapp"),
+			logoutPath:  "/myapp/logout",
+			cookieNames: &egv1a1.OIDCCookieNames{AccessToken: new("__Host-access")},
+			wantErr:     "__Host- prefix",
+		},
+		{
+			name:        "__Host- ID token cookie with a path prefix",
+			path:        new("/myapp"),
+			logoutPath:  "/myapp/logout",
+			cookieNames: &egv1a1.OIDCCookieNames{IDToken: new("__host-id")},
+			wantErr:     "__Host- prefix",
+		},
+		{
+			name:        "__Host- refresh token cookie with a path prefix",
+			path:        new("/myapp"),
+			logoutPath:  "/myapp/logout",
+			cookieNames: &egv1a1.OIDCCookieNames{RefreshToken: new("__Host-refresh")},
+			wantErr:     "__Host- prefix",
+		},
+		{
+			name:        "__Host- HMAC cookie with a path prefix",
+			path:        new("/myapp"),
+			logoutPath:  "/myapp/logout",
+			cookieNames: &egv1a1.OIDCCookieNames{OAuthHMAC: new("__Host-hmac")},
+			wantErr:     "__Host- prefix",
+		},
+		{
+			name:        "__Host- expires cookie with a path prefix",
+			path:        new("/myapp"),
+			logoutPath:  "/myapp/logout",
+			cookieNames: &egv1a1.OIDCCookieNames{OAuthExpires: new("__Host-expires")},
+			wantErr:     "__Host- prefix",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateOIDCCookiePath(&egv1a1.OIDC{
+				CookieNames:  tt.cookieNames,
+				CookieConfig: &egv1a1.OIDCCookieConfig{Path: tt.path},
+			}, tt.logoutPath)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
 func Test_validatePostLogoutRedirectURI(t *testing.T) {
 	tests := []struct {
 		name    string

@@ -18,7 +18,7 @@ const (
 // +kubebuilder:validation:XValidation:rule="(has(self.clientID) && !has(self.clientIDRef)) || (!has(self.clientID) && has(self.clientIDRef))", message="only one of clientID or clientIDRef must be set"
 // +kubebuilder:validation:XValidation:rule="!(has(self.forwardAccessToken) && self.forwardAccessToken && has(self.forwardIDToken) && self.forwardIDToken.header.lowerAscii() == 'authorization')", message="forwardAccessToken cannot be true when forwardIDToken.header is Authorization"
 // +kubebuilder:validation:XValidation:rule="!has(self.cookieConfig) || !has(self.cookieConfig.path) || self.cookieConfig.path == '/' || !has(self.cookieNames) || !((has(self.cookieNames.accessToken) && self.cookieNames.accessToken.lowerAscii().startsWith('__host-')) || (has(self.cookieNames.idToken) && self.cookieNames.idToken.lowerAscii().startsWith('__host-')) || (has(self.cookieNames.refreshToken) && self.cookieNames.refreshToken.lowerAscii().startsWith('__host-')) || (has(self.cookieNames.oauthHmac) && self.cookieNames.oauthHmac.lowerAscii().startsWith('__host-')) || (has(self.cookieNames.oauthExpires) && self.cookieNames.oauthExpires.lowerAscii().startsWith('__host-')))", message="cookieConfig.path must be / when a session cookie name starts with the __Host- prefix"
-// +kubebuilder:validation:XValidation:rule="!has(self.cookieConfig) || !has(self.cookieConfig.path) || self.cookieConfig.path == '/' || (has(self.logoutPath) ? self.logoutPath : '/logout') == self.cookieConfig.path || (has(self.logoutPath) ? self.logoutPath : '/logout').startsWith(self.cookieConfig.path.endsWith('/') ? self.cookieConfig.path : self.cookieConfig.path + '/')", message="logoutPath, which defaults to /logout, must be within cookieConfig.path"
+// +kubebuilder:validation:XValidation:rule="!has(self.cookieConfig) || !has(self.cookieConfig.path) || !has(self.logoutPath) || !self.logoutPath.contains('//')", message="logoutPath must not contain adjacent slashes when cookieConfig.path is set"
 type OIDC struct {
 	// The OIDC Provider configuration.
 	Provider OIDCProvider `json:"provider"`
@@ -426,7 +426,10 @@ type OIDCCookieConfig struct {
 	// and the user is redirected to the OIDC Provider again.
 	//
 	// The logoutPath, which defaults to "/logout", must be within the path, so
-	// that the browser sends the session cookies on logout.
+	// that the browser sends the session cookies on logout. When mergeType is set,
+	// this is checked after merging with the parent policy, since the logoutPath
+	// can be inherited. The logoutPath must not contain adjacent slashes when the
+	// path is set.
 	//
 	// The path must be "/" if any session cookie name in cookieNames starts with
 	// the "__Host-" prefix.
@@ -445,5 +448,6 @@ type OIDCCookieConfig struct {
 	// +kubebuilder:validation:Pattern=`^/(?:[-A-Za-z0-9/._~!$&'()*+=:@]|%[0-9a-fA-F]{2})*$`
 	// +kubebuilder:validation:XValidation:rule="!self.lowerAscii().matches('(^|/)([.]|%2e){1,2}(/|$)')",message="path must not contain . or .. segments"
 	// +kubebuilder:validation:XValidation:rule="!self.lowerAscii().contains('%2f') && !self.lowerAscii().contains('%5c')",message="path must not contain encoded slashes or backslashes"
+	// +kubebuilder:validation:XValidation:rule="!self.contains('//')",message="path must not contain adjacent slashes"
 	Path *string `json:"path,omitempty"`
 }

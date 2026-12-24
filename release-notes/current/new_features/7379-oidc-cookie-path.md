@@ -1,0 +1,1 @@
+Added support for `oidc.cookieConfig.path` in `SecurityPolicy` to set the `Path` attribute of the OIDC session cookies, so that policies protecting different path prefixes of the same host no longer receive each other's cookies.

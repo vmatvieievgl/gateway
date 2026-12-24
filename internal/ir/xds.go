@@ -1833,8 +1833,10 @@ type OIDC struct {
 	// CookieDomain sets the domain of the cookies set by the oauth filter.
 	CookieDomain *string `json:"cookieDomain,omitempty"`
 
-	// CookieConfig allows overriding the SameSite attribute for OIDC cookies.
-	// If a specific cookie is not configured, it will use the default xds value of disabled.
+	// CookieConfig allows overriding the SameSite attribute of the OIDC cookies, and the
+	// Path attribute of the OIDC session cookies.
+	// If SameSite is not configured, it will use the default xds value of disabled.
+	// If Path is not configured, Envoy defaults it to "/".
 	// +optional
 	CookieConfig *egv1a1.OIDCCookieConfig `json:"cookieConfig,omitempty"`
 

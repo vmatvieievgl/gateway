@@ -1,0 +1,142 @@
+- ignorePortInHostMatching: true
+  name: first-listener
+  virtualHosts:
+  - domains:
+    - '*'
+    name: first-listener/*
+    routes:
+    - match:
+        path: foo
+      name: first-route
+      route:
+        cluster: first-route-dest
+        upgradeConfigs:
+        - upgradeType: websocket
+      typedPerFilterConfig:
+        envoy.filters.http.oauth2:
+          '@type': type.googleapis.com/envoy.extensions.filters.http.oauth2.v3.OAuth2PerRoute
+          config:
+            authScopes:
+            - openid
+            authType: BASIC_AUTH
+            authorizationEndpoint: https://oauth.foo.com/oauth2/v2/auth
+            cookieConfigs:
+              bearerTokenCookieConfig:
+                path: /foo
+              codeVerifierCookieConfig:
+                path: /foo/oauth2/callback
+              idTokenCookieConfig:
+                path: /foo
+              oauthExpiresCookieConfig:
+                path: /foo
+              oauthHmacCookieConfig:
+                path: /foo
+              oauthNonceCookieConfig:
+                path: /foo/oauth2/callback
+              refreshTokenCookieConfig:
+                path: /foo
+            credentials:
+              clientId: client.oauth.foo.com
+              cookieNames:
+                bearerToken: AccessToken-5f93c2e4
+                codeVerifier: CodeVerifier-5f93c2e4
+                idToken: IdToken-5f93c2e4
+                oauthExpires: OauthExpires-5f93c2e4
+                oauthHmac: OauthHMAC-5f93c2e4
+                oauthNonce: OauthNonce-5f93c2e4
+                refreshToken: RefreshToken-5f93c2e4
+              hmacSecret:
+                name: oauth2/hmac_secret/securitypolicy/default/policy-for-first-route
+                sdsConfig:
+                  ads: {}
+                  resourceApiVersion: V3
+              tokenSecret:
+                name: oauth2/client_secret/securitypolicy/default/policy-for-first-route
+                sdsConfig:
+                  ads: {}
+                  resourceApiVersion: V3
+            preserveAuthorizationHeader: true
+            redirectPathMatcher:
+              path:
+                exact: /foo/oauth2/callback
+            redirectUri: https://www.example.com/foo/oauth2/callback
+            signoutPath:
+              path:
+                exact: /foo/logout
+            statPrefix: securitypolicy/default/policy-for-first-route
+            tokenEndpoint:
+              cluster: oauth_foo_com_443
+              timeout: 10s
+              uri: https://oauth.foo.com/token
+            useRefreshToken: true
+    - match:
+        path: bar
+      name: second-route
+      route:
+        cluster: second-route-dest
+        upgradeConfigs:
+        - upgradeType: websocket
+      typedPerFilterConfig:
+        envoy.filters.http.oauth2:
+          '@type': type.googleapis.com/envoy.extensions.filters.http.oauth2.v3.OAuth2PerRoute
+          config:
+            authScopes:
+            - openid
+            authType: BASIC_AUTH
+            authorizationEndpoint: https://oauth.bar.com/oauth2/v2/auth
+            cookieConfigs:
+              bearerTokenCookieConfig:
+                path: /bar
+                sameSite: STRICT
+              codeVerifierCookieConfig:
+                path: /bar/oauth2/callback
+                sameSite: STRICT
+              idTokenCookieConfig:
+                path: /bar
+                sameSite: STRICT
+              oauthExpiresCookieConfig:
+                path: /bar
+                sameSite: STRICT
+              oauthHmacCookieConfig:
+                path: /bar
+                sameSite: STRICT
+              oauthNonceCookieConfig:
+                path: /bar/oauth2/callback
+                sameSite: STRICT
+              refreshTokenCookieConfig:
+                path: /bar
+                sameSite: STRICT
+            credentials:
+              clientId: client.oauth.bar.com
+              cookieNames:
+                bearerToken: AccessToken-5f93c2e5
+                codeVerifier: CodeVerifier-5f93c2e5
+                idToken: IdToken-5f93c2e5
+                oauthExpires: OauthExpires-5f93c2e5
+                oauthHmac: OauthHMAC-5f93c2e5
+                oauthNonce: OauthNonce-5f93c2e5
+                refreshToken: RefreshToken-5f93c2e5
+              hmacSecret:
+                name: oauth2/hmac_secret/securitypolicy/default/policy-for-second-route
+                sdsConfig:
+                  ads: {}
+                  resourceApiVersion: V3
+              tokenSecret:
+                name: oauth2/client_secret/securitypolicy/default/policy-for-second-route
+                sdsConfig:
+                  ads: {}
+                  resourceApiVersion: V3
+            preserveAuthorizationHeader: true
+            redirectPathMatcher:
+              path:
+                exact: /bar/oauth2/callback
+            redirectUri: https://www.example.com/bar/oauth2/callback
+            signoutPath:
+              path:
+                exact: /bar/logout
+            statPrefix: securitypolicy/default/policy-for-second-route
+            tokenEndpoint:
+              cluster: oauth_bar_com_443
+              timeout: 10s
+              uri: https://oauth.bar.com/token
+            useRefreshToken: true

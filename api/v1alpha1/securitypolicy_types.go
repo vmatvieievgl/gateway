@@ -54,6 +54,7 @@ type SecurityPolicy struct {
 // +kubebuilder:validation:XValidation:rule="has(self.targetRef) ? !(self.targetRef.kind in ['TCPRoute', 'TLSRoute'] && has(self.targetRef.sectionName)) : true", message="sectionName is not supported for TCPRoute/TLSRoute targets"
 // +kubebuilder:validation:XValidation:rule="has(self.targetRefs) ? self.targetRefs.all(ref, !(ref.kind in ['TCPRoute', 'TLSRoute'] && has(ref.sectionName))) : true", message="sectionName is not supported for TCPRoute/TLSRoute targets"
 // +kubebuilder:validation:XValidation:rule="(!has(self.mergeType) && has(self.authorization) && has(self.authorization.rules) && self.authorization.rules.exists(r, has(r.principal) ? has(r.principal.jwt) : false)) ? has(self.jwt) : true", message="if authorization.rules.principal.jwt is used, jwt must be defined, unless mergeType is set and the jwt providers are inherited from the parent policy"
+// +kubebuilder:validation:XValidation:rule="has(self.mergeType) || !has(self.oidc) || !has(self.oidc.cookieConfig) || !has(self.oidc.cookieConfig.path) || self.oidc.cookieConfig.path == '/' || (has(self.oidc.logoutPath) ? self.oidc.logoutPath : '/logout') == self.oidc.cookieConfig.path || (has(self.oidc.logoutPath) ? self.oidc.logoutPath : '/logout').startsWith(self.oidc.cookieConfig.path.endsWith('/') ? self.oidc.cookieConfig.path : self.oidc.cookieConfig.path + '/')", message="oidc.logoutPath, which defaults to /logout, must be within oidc.cookieConfig.path"
 type SecurityPolicySpec struct {
 	PolicyTargetReferences `json:",inline"`
 

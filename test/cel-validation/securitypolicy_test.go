@@ -3998,6 +3998,7 @@ func TestSecurityPolicyOIDCCookiePath(t *testing.T) {
 		cookieNames *egv1a1.OIDCCookieNames
 		path        *string
 		logoutPath  *string
+		mergeType   *egv1a1.MergeType
 		wantErrors  []string
 	}{
 		{
@@ -4261,25 +4262,58 @@ func TestSecurityPolicyOIDCCookiePath(t *testing.T) {
 		{
 			desc:       "default logoutPath outside of the path",
 			path:       new("/myapp"),
-			wantErrors: []string{"logoutPath, which defaults to /logout, must be within cookieConfig.path"},
+			wantErrors: []string{"oidc.logoutPath, which defaults to /logout, must be within oidc.cookieConfig.path"},
 		},
 		{
 			desc:       "logoutPath outside of the path",
 			path:       new("/myapp"),
 			logoutPath: new("/other/logout"),
-			wantErrors: []string{"logoutPath, which defaults to /logout, must be within cookieConfig.path"},
+			wantErrors: []string{"oidc.logoutPath, which defaults to /logout, must be within oidc.cookieConfig.path"},
 		},
 		{
 			desc:       "logoutPath sharing a prefix but not a segment with the path",
 			path:       new("/myapp"),
 			logoutPath: new("/myappx/logout"),
-			wantErrors: []string{"logoutPath, which defaults to /logout, must be within cookieConfig.path"},
+			wantErrors: []string{"oidc.logoutPath, which defaults to /logout, must be within oidc.cookieConfig.path"},
 		},
 		{
 			desc:       "logoutPath equal to the path without its trailing slash",
 			path:       new("/myapp/"),
 			logoutPath: new("/myapp"),
-			wantErrors: []string{"logoutPath, which defaults to /logout, must be within cookieConfig.path"},
+			wantErrors: []string{"oidc.logoutPath, which defaults to /logout, must be within oidc.cookieConfig.path"},
+		},
+		{
+			// The logoutPath can be inherited from the parent policy, so the effective
+			// value is validated after merging.
+			desc:      "default logoutPath outside of the path with mergeType",
+			path:      new("/myapp"),
+			mergeType: new(egv1a1.JSONMerge),
+		},
+		{
+			desc:       "path with adjacent slashes",
+			path:       new("/myapp//"),
+			logoutPath: new("/myapp//logout"),
+			wantErrors: []string{
+				"spec.oidc.cookieConfig.path",
+				"path must not contain adjacent slashes",
+			},
+		},
+		{
+			desc:       "logoutPath with adjacent slashes",
+			path:       new("/myapp"),
+			logoutPath: new("/myapp//logout"),
+			wantErrors: []string{"logoutPath must not contain adjacent slashes when cookieConfig.path is set"},
+		},
+		{
+			desc:       "logoutPath with adjacent slashes with mergeType",
+			path:       new("/myapp"),
+			logoutPath: new("/myapp//logout"),
+			mergeType:  new(egv1a1.JSONMerge),
+			wantErrors: []string{"logoutPath must not contain adjacent slashes when cookieConfig.path is set"},
+		},
+		{
+			desc:       "logoutPath with adjacent slashes without a path",
+			logoutPath: new("/myapp//logout"),
 		},
 	}
 
@@ -4288,6 +4322,10 @@ func TestSecurityPolicyOIDCCookiePath(t *testing.T) {
 			sp := baseSP.DeepCopy()
 			sp.Name = fmt.Sprintf("sp-oidc-cookie-path-%v", time.Now().UnixNano())
 			sp.Spec.OIDC.CookieNames = tc.cookieNames
+			if tc.mergeType != nil {
+				sp.Spec.MergeType = tc.mergeType
+				sp.Spec.TargetRefs[0].Kind = "HTTPRoute"
+			}
 			sp.Spec.OIDC.LogoutPath = tc.logoutPath
 			if tc.path != nil {
 				sp.Spec.OIDC.CookieConfig = &egv1a1.OIDCCookieConfig{Path: tc.path}

@@ -564,7 +564,7 @@ Envoy then sets `AccessToken-myapp`, `IdToken-myapp`, `OauthHMAC-myapp`,
 
 Policies that share a suffix also share the session cookies, so a user authenticated
 through one is authenticated through the others. This only works if those policies agree
-on the OIDC provider, the client, and the `cookieDomain`.
+on the OIDC provider, the client, the `cookieDomain`, and the `cookieConfig.path`.
 
 If something that runs after OIDC expects a particular cookie name, name that cookie
 outright. A filter later in the chain, or the backend application itself, may read a token
@@ -582,6 +582,36 @@ Here Envoy sets `my_access_token`, and keeps the suffix for the cookies that are
 explicitly, such as `IdToken-myapp` and `OauthHMAC-myapp`.
 
 Each cookie holds a different value, so all the resulting names must be distinct.
+
+## Cookie Path
+
+By default, Envoy sets the session cookies with `Path=/`, so the browser sends them on every
+request to the host. When several policies protect different path prefixes of the same host,
+each request carries the cookies of all of them. Set `cookieConfig.path` to only send the
+session cookies to the routes that need them:
+
+```yaml
+  oidc:
+    redirectURL: "https://www.example.com/myapp/oauth2/callback"
+    logoutPath: "/myapp/logout"
+    cookieConfig:
+      path: "/myapp"
+```
+
+The path applies to the access token, ID token, refresh token, HMAC and expires cookies. The
+nonce and code verifier cookies are always scoped to the path of the `redirectURL`.
+
+* The path must cover all the routes protected by the policy. Otherwise, the browser doesn't
+  send the session cookies on those requests, and the user is redirected to the OIDC provider
+  again.
+* The `logoutPath`, which defaults to `/logout`, must be within the path. It must not contain
+  adjacent slashes (`//`).
+* The path must be `/` if the name of a session cookie starts with `__Host-`.
+
+Note: changing the path of an existing SecurityPolicy leaves the cookies issued under the
+previous path in the browser until they expire, and logout doesn't clear them. Rename the
+session cookies together with the path: set a new `cookieNames.suffix`, and new names for the
+session cookies named explicitly in `cookieNames`.
 
 ## Large Tokens
 

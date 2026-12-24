@@ -6764,7 +6764,10 @@ spec:
                           and the user is redirected to the OIDC Provider again.
 
                           The logoutPath, which defaults to "/logout", must be within the path, so
-                          that the browser sends the session cookies on logout.
+                          that the browser sends the session cookies on logout. When mergeType is set,
+                          this is checked after merging with the parent policy, since the logoutPath
+                          can be inherited. The logoutPath must not contain adjacent slashes when the
+                          path is set.
 
                           The path must be "/" if any session cookie name in cookieNames starts with
                           the "__Host-" prefix.
@@ -6785,6 +6788,8 @@ spec:
                           rule: '!self.lowerAscii().matches(''(^|/)([.]|%2e){1,2}(/|$)'')'
                         - message: path must not contain encoded slashes or backslashes
                           rule: '!self.lowerAscii().contains(''%2f'') && !self.lowerAscii().contains(''%5c'')'
+                        - message: path must not contain adjacent slashes
+                          rule: '!self.contains(''//'')'
                       sameSite:
                         enum:
                         - Lax
@@ -8899,12 +8904,10 @@ spec:
                     || (has(self.cookieNames.refreshToken) && self.cookieNames.refreshToken.lowerAscii().startsWith(''__host-''))
                     || (has(self.cookieNames.oauthHmac) && self.cookieNames.oauthHmac.lowerAscii().startsWith(''__host-''))
                     || (has(self.cookieNames.oauthExpires) && self.cookieNames.oauthExpires.lowerAscii().startsWith(''__host-'')))'
-                - message: logoutPath, which defaults to /logout, must be within cookieConfig.path
+                - message: logoutPath must not contain adjacent slashes when cookieConfig.path
+                    is set
                   rule: '!has(self.cookieConfig) || !has(self.cookieConfig.path) ||
-                    self.cookieConfig.path == ''/'' || (has(self.logoutPath) ? self.logoutPath
-                    : ''/logout'') == self.cookieConfig.path || (has(self.logoutPath)
-                    ? self.logoutPath : ''/logout'').startsWith(self.cookieConfig.path.endsWith(''/'')
-                    ? self.cookieConfig.path : self.cookieConfig.path + ''/'')'
+                    !has(self.logoutPath) || !self.logoutPath.contains(''//'')'
               targetRef:
                 description: |-
                   TargetRef is the name of the resource this policy is being attached to.
@@ -9190,6 +9193,14 @@ spec:
               rule: '(!has(self.mergeType) && has(self.authorization) && has(self.authorization.rules)
                 && self.authorization.rules.exists(r, has(r.principal) ? has(r.principal.jwt)
                 : false)) ? has(self.jwt) : true'
+            - message: oidc.logoutPath, which defaults to /logout, must be within
+                oidc.cookieConfig.path
+              rule: 'has(self.mergeType) || !has(self.oidc) || !has(self.oidc.cookieConfig)
+                || !has(self.oidc.cookieConfig.path) || self.oidc.cookieConfig.path
+                == ''/'' || (has(self.oidc.logoutPath) ? self.oidc.logoutPath : ''/logout'')
+                == self.oidc.cookieConfig.path || (has(self.oidc.logoutPath) ? self.oidc.logoutPath
+                : ''/logout'').startsWith(self.oidc.cookieConfig.path.endsWith(''/'')
+                ? self.oidc.cookieConfig.path : self.oidc.cookieConfig.path + ''/'')'
           status:
             description: Status defines the current status of SecurityPolicy.
             properties:

@@ -58,6 +58,9 @@ type oidcRouteTestCase struct {
 	// expectChunkedAccessToken asserts that the access token reached the client split
 	// across several cookies, i.e. the token is too large for one cookie.
 	expectChunkedAccessToken bool
+	// expectedSessionCookiePath, when set, is the cookieConfig.path the session cookies
+	// are expected to be scoped to, both when they are set and when they are deleted.
+	expectedSessionCookiePath string
 }
 
 func init() {
@@ -94,6 +97,7 @@ var OIDCTest = suite.ConformanceTest{
 				logoutURL:                     "http://www.example.com/bar/logout",
 				forwardedIDTokenHeader:        "X-Id-Token",
 				expectNoPostLogoutRedirectURI: true,
+				expectedSessionCookiePath:     "/bar",
 			},
 			{
 				routeName:                     "http-with-oidc-chunked",
@@ -320,6 +324,24 @@ func testOIDC(t *testing.T, suite *suite.ConformanceTestSuite, tc *oidcRouteTest
 		require.True(t, hasChunkCount && hasFirstChunk, "Expected the access token to be split across cookies")
 	}
 
+	// The session cookies must be sent to the application path, but not outside of the
+	// configured cookie path.
+	sessionCookie := regexp.MustCompile(`^(AccessToken|IdToken|RefreshToken|OauthHMAC|OauthExpires)-`)
+	if tc.expectedSessionCookiePath != "" {
+		var sessionCookies int
+		for _, cookie := range oidcClient.CookiesForPath(appPath.Path) {
+			if sessionCookie.MatchString(cookie.Name) {
+				sessionCookies++
+				require.Equal(t, tc.expectedSessionCookiePath, cookie.Path, "Unexpected path of session cookie %q", cookie.Name)
+			}
+		}
+		require.NotZero(t, sessionCookies, "Expected session cookies for the application path %q", appPath.Path)
+		for _, cookie := range oidcClient.CookiesForPath("/") {
+			require.False(t, sessionCookie.MatchString(cookie.Name),
+				"Session cookie %q must not be sent outside of %q", cookie.Name, tc.expectedSessionCookiePath)
+		}
+	}
+
 	// Verify that we can access the application without logging in again
 	res, err = oidcClient.Get(tc.testURL, false)
 	require.NoError(t, err)
@@ -364,4 +386,13 @@ func testOIDC(t *testing.T, suite *suite.ConformanceTestSuite, tc *oidcRouteTest
 		}
 	}
 	require.True(t, cookieDeleted, "IdToken cookie not deleted")
+
+	// A browser only deletes a cookie if the path matches the one it was set with.
+	if tc.expectedSessionCookiePath != "" {
+		for _, cookie := range res.Cookies() {
+			if sessionCookie.MatchString(cookie.Name) {
+				require.Equal(t, tc.expectedSessionCookiePath, cookie.Path, "Unexpected path of deleted session cookie %q", cookie.Name)
+			}
+		}
+	}
 }

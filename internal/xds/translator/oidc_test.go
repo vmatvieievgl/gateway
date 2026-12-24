@@ -42,7 +42,21 @@ func expectedRedirectPathOnlyCookieConfigs(redirectPath string) *oauth2v3.Cookie
 	}
 }
 
-func TestOIDCCookieConfigSameSite(t *testing.T) {
+// expectedSessionPathCookieConfigs returns the cookie configs EG emits when the user
+// configured a cookie path: it scopes the session cookies, but not the flow cookies.
+func expectedSessionPathCookieConfigs(sameSite oauth2v3.CookieConfig_SameSite, sessionPath, redirectPath string) *oauth2v3.CookieConfigs {
+	return &oauth2v3.CookieConfigs{
+		BearerTokenCookieConfig:  &oauth2v3.CookieConfig{SameSite: sameSite, Path: sessionPath},
+		OauthHmacCookieConfig:    &oauth2v3.CookieConfig{SameSite: sameSite, Path: sessionPath},
+		OauthExpiresCookieConfig: &oauth2v3.CookieConfig{SameSite: sameSite, Path: sessionPath},
+		IdTokenCookieConfig:      &oauth2v3.CookieConfig{SameSite: sameSite, Path: sessionPath},
+		RefreshTokenCookieConfig: &oauth2v3.CookieConfig{SameSite: sameSite, Path: sessionPath},
+		OauthNonceCookieConfig:   &oauth2v3.CookieConfig{SameSite: sameSite, Path: redirectPath},
+		CodeVerifierCookieConfig: &oauth2v3.CookieConfig{SameSite: sameSite, Path: redirectPath},
+	}
+}
+
+func TestOIDCCookieConfigs(t *testing.T) {
 	tests := []struct {
 		name   string
 		input  ir.OIDC
@@ -112,6 +126,33 @@ func TestOIDCCookieConfigSameSite(t *testing.T) {
 				},
 			},
 			expect: expectedCookieConfigs(oauth2v3.CookieConfig_LAX, "/auth/callback"),
+		},
+		{
+			name: "an empty cookie config leaves the session cookies unset",
+			input: ir.OIDC{
+				RedirectPath: "/oauth2/callback",
+				CookieConfig: &egv1a1.OIDCCookieConfig{},
+			},
+			expect: expectedRedirectPathOnlyCookieConfigs("/oauth2/callback"),
+		},
+		{
+			name: "a cookie path without SameSite only scopes the session cookies",
+			input: ir.OIDC{
+				RedirectPath: "/myapp/oauth2/callback",
+				CookieConfig: &egv1a1.OIDCCookieConfig{Path: new("/myapp")},
+			},
+			expect: expectedSessionPathCookieConfigs(oauth2v3.CookieConfig_DISABLED, "/myapp", "/myapp/oauth2/callback"),
+		},
+		{
+			name: "a cookie path is combined with SameSite",
+			input: ir.OIDC{
+				RedirectPath: "/myapp/oauth2/callback",
+				CookieConfig: &egv1a1.OIDCCookieConfig{
+					SameSite: new("Strict"),
+					Path:     new("/myapp"),
+				},
+			},
+			expect: expectedSessionPathCookieConfigs(oauth2v3.CookieConfig_STRICT, "/myapp", "/myapp/oauth2/callback"),
 		},
 		{
 			// Envoy defaults an empty cookie path to "/".

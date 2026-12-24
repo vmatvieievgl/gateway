@@ -331,17 +331,24 @@ func buildCookieConfigs(oidc *ir.OIDC) *oauth2v3.CookieConfigs {
 		CodeVerifierCookieConfig: &oauth2v3.CookieConfig{Path: redirectPath},
 	}
 
-	// Apply the user-defined SameSite policy to each cookie if it has been configured.
-	if oidc.CookieConfig != nil && oidc.CookieConfig.SameSite != nil {
-		sameSite := buildSameSite(oidc.CookieConfig)
-		cookieConfigs.BearerTokenCookieConfig = &oauth2v3.CookieConfig{SameSite: sameSite}
-		cookieConfigs.OauthHmacCookieConfig = &oauth2v3.CookieConfig{SameSite: sameSite}
-		cookieConfigs.OauthExpiresCookieConfig = &oauth2v3.CookieConfig{SameSite: sameSite}
-		cookieConfigs.IdTokenCookieConfig = &oauth2v3.CookieConfig{SameSite: sameSite}
-		cookieConfigs.RefreshTokenCookieConfig = &oauth2v3.CookieConfig{SameSite: sameSite}
-		cookieConfigs.OauthNonceCookieConfig.SameSite = sameSite
-		cookieConfigs.CodeVerifierCookieConfig.SameSite = sameSite
+	if oidc.CookieConfig == nil || (oidc.CookieConfig.SameSite == nil && oidc.CookieConfig.Path == nil) {
+		return cookieConfigs
 	}
+
+	// The user-defined path only applies to the session cookies, an unset path is
+	// defaulted to "/" by Envoy. The user-defined SameSite policy applies to every cookie.
+	sessionPath := ptr.Deref(oidc.CookieConfig.Path, "")
+	sameSite := oauth2v3.CookieConfig_DISABLED
+	if oidc.CookieConfig.SameSite != nil {
+		sameSite = buildSameSite(oidc.CookieConfig)
+	}
+	cookieConfigs.BearerTokenCookieConfig = &oauth2v3.CookieConfig{SameSite: sameSite, Path: sessionPath}
+	cookieConfigs.OauthHmacCookieConfig = &oauth2v3.CookieConfig{SameSite: sameSite, Path: sessionPath}
+	cookieConfigs.OauthExpiresCookieConfig = &oauth2v3.CookieConfig{SameSite: sameSite, Path: sessionPath}
+	cookieConfigs.IdTokenCookieConfig = &oauth2v3.CookieConfig{SameSite: sameSite, Path: sessionPath}
+	cookieConfigs.RefreshTokenCookieConfig = &oauth2v3.CookieConfig{SameSite: sameSite, Path: sessionPath}
+	cookieConfigs.OauthNonceCookieConfig.SameSite = sameSite
+	cookieConfigs.CodeVerifierCookieConfig.SameSite = sameSite
 
 	return cookieConfigs
 }
